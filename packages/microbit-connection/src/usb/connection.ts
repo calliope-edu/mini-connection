@@ -34,7 +34,14 @@ import {
 import { PartialFlashing } from "./partial-flashing.js";
 import { saturateCdcPipeline } from "./cdc-saturation.js";
 
-const defaultFilters = [{ vendorId: 0x0d28, productId: 0x0204 }];
+// Calliope: the Calliope mini 2.0 and 2.1 carry a Segger J-Link interface
+// chip; without its VID/PID pairs they are invisible to the WebUSB chooser.
+// The Calliope mini 3 ships DAPLink with the micro:bit's VID/PID.
+const defaultFilters = [
+  { vendorId: 0x0d28, productId: 0x0204 }, // DAPLink: micro:bit, Calliope mini 3
+  { vendorId: 0x1366, productId: 0x1015 }, // Segger J-Link: Calliope mini 2.0
+  { vendorId: 0x1366, productId: 0x1025 }, // Segger J-Link: Calliope mini 2.1
+];
 
 export const DeviceSelectionMode = {
   /**
