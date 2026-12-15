@@ -84,11 +84,20 @@ export class DapLinkSerial {
     if (length === 0) return undefined;
 
     const bytes = new Uint8Array(result.buffer, 2, length);
-    return new TextDecoder().decode(bytes);
+    // Calliope: one code unit per byte (Latin-1), so every byte 0..255
+    // survives as its char code. Not TextDecoder("iso-8859-1"): the Encoding
+    // Standard maps that label to windows-1252, which turns 0x80-0x9F into
+    // other code points (0x80 -> U+20AC). UTF-8 replaces 0xFF, the start of
+    // every Calliope Blocks frame, with U+FFFD. A read carries at most 62
+    // bytes, so spreading them is safe.
+    return String.fromCharCode(...bytes);
   }
 
-  async write(data: string): Promise<void> {
-    const encoded = new TextEncoder().encode(data);
+  async write(data: string | Uint8Array): Promise<void> {
+    // Calliope: a Uint8Array goes out as it is (binary protocols such as
+    // the Blocks wire protocol); a string is UTF-8 encoded as before.
+    const encoded =
+      data instanceof Uint8Array ? data : new TextEncoder().encode(data);
     const payload = new Uint8Array(encoded.length + 1);
     payload[0] = encoded.length;
     payload.set(encoded, 1);

@@ -128,7 +128,7 @@ export interface MicrobitUSBConnection extends DeviceConnection {
    * @returns A promise that resolves when the write is complete.
    * @throws {DeviceError} with code `not-connected` if there is no connection.
    */
-  serialWrite(data: string): Promise<void>;
+  serialWrite(data: string | Uint8Array): Promise<void>;
 
   /**
    * Gets micro:bit deviceId.
@@ -615,7 +615,7 @@ class MicrobitUSBConnectionImpl
     }
   }
 
-  serialWrite(data: string): Promise<void> {
+  serialWrite(data: string | Uint8Array): Promise<void> {
     assertConnected(this.device);
     const device = this.device;
     return this.withEnrichedErrors(async () => {
