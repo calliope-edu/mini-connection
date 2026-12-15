@@ -1,6 +1,6 @@
 {
   "name": "@microbit/microbit-connection",
-  "version": "0.0.0",
+  "version": "1.0.3",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/microbit-foundation/microbit-connection.git",
@@ -75,9 +75,7 @@
     "docs": "typedoc",
     "typecheck": "tsc --noEmit",
     "ci": "npm run build:lib && npm run test",
-    "test": "vitest",
-    "prepack": "cp ../../README.md ../../LICENSE.md .",
-    "postpack": "rm -f README.md LICENSE.md"
+    "test": "vitest"
   },
   "devDependencies": {
     "@types/node": "^20.14.10",

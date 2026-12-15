@@ -25,6 +25,9 @@ docs/build
 *.sw?
 
 build
+# Calliope: the widget installs this fork from git and uses the build as
+# committed (see CLAUDE.md).
+!packages/microbit-connection/build
 *.tgz
 
 # Hex files copied from top-level hex-files/ into app public dirs
