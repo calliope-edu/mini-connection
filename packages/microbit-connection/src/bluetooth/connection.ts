@@ -752,9 +752,15 @@ class MicrobitBluetoothConnectionImpl
     // Support both the default "BBC micro:bit" name and the shorter "uBit"
     // name used by some MakeCode extensions (e.g. bsiever/microbit-pxt-blehid).
     // See https://github.com/bsiever/microbit-pxt-blehid/issues/31
+    // Calliope: the Calliope mini 1, 2 and 3 advertise "Calliope mini [name]",
+    // so they need a prefix of their own to show up in the picker.
     const namePrefixes = this.nameFilter
-      ? [`BBC micro:bit [${this.nameFilter}]`, `uBit [${this.nameFilter}]`]
-      : ["BBC micro:bit", "uBit"];
+      ? [
+          `BBC micro:bit [${this.nameFilter}]`,
+          `uBit [${this.nameFilter}]`,
+          `Calliope mini [${this.nameFilter}]`,
+        ]
+      : ["BBC micro:bit", "uBit", "Calliope mini"];
 
     // If we have a cached device, check if it still matches the current filter.
     // If not, clear it so we find a new device.
