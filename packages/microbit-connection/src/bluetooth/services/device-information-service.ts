@@ -1,0 +1,33 @@
+import { BleClient } from "@capacitor-community/bluetooth-le";
+import { BoardVersion } from "../../device.js";
+import { profile } from "../profile.js";
+
+export class DeviceInformationService {
+  constructor(private deviceId: string) {}
+
+  async getBoardVersion(): Promise<BoardVersion> {
+    const serviceMeta = profile.deviceInformation;
+    const modelNumberBytes = await BleClient.read(
+      this.deviceId,
+      serviceMeta.id,
+      serviceMeta.characteristics.modelNumber.id,
+    );
+    const modelNumber = new TextDecoder().decode(modelNumberBytes);
+    const lower = modelNumber.toLowerCase();
+    if (lower === "BBC micro:bit".toLowerCase()) {
+      return "V1";
+    }
+    // Calliope: the Calliope mini reports "Calliope mini V2" / "V3" and the
+    // like; treat it, and other "v2" model numbers with suffixes, as V2.
+    if (lower.includes("calliope mini") || lower.includes("v2")) {
+      return "V2";
+    }
+    // Calliope: an unknown model number must not cost the connection. The
+    // board version only picks between the V1 and V2 capability sets, and V2
+    // is the safe default.
+    console.warn(
+      `[microbit-connection] Unrecognised model number "${modelNumber}", assuming V2`,
+    );
+    return "V2";
+  }
+}
