@@ -214,7 +214,42 @@ export class PartialFlashing {
       updateProgress(ProgressStage.PartialFlashing, i / pages.length);
       await this.partialFlashPageAsync(pages[i], pages[i + 1], i);
     }
-    updateProgress(ProgressStage.PartialFlashing, 1);
+    // The final progress 1 comes from partialFlashAsync, once the pages
+    // are verified and UICR is ensured, so an exact 1 means "done".
+  }
+
+  // Write the changed pages, then compare checksums again and re-flash the
+  // pages that did not stick. Seen in the field: pages silently missing after
+  // interleaved DAP traffic while the flash reported success. After two more
+  // rounds it throws, so the caller falls back to a full flash.
+  private async partialFlashVerifiedAsync(
+    allPages: Page[],
+    changed: Page[],
+    updateProgress: ProgressCallback,
+  ) {
+    let pending = changed;
+    for (let round = 0; round <= 2; round++) {
+      if (round > 0) {
+        this.log(
+          `Verify: ${pending.length} page(s) still changed after write - re-flashing (round ${round})`,
+        );
+      }
+      // Retry rounds re-flash a handful of pages in well under a second;
+      // reporting their progress would visibly rewind the bar.
+      await this.partialFlashCoreAsync(
+        pending,
+        round === 0 ? updateProgress : () => {},
+      );
+      const checksums = await this.getFlashChecksumsAsync();
+      pending = onlyChanged(allPages, checksums, this.pageSize);
+      if (pending.length === 0) {
+        this.log("Verify: all pages match");
+        return;
+      }
+    }
+    throw new Error(
+      `Partial flash verification failed: ${pending.length} page(s) still mismatched after retries`,
+    );
   }
 
   // Flash the micro:bit's ROM with the provided image by only copying over the pages that differ.
@@ -228,10 +263,10 @@ export class PartialFlashing {
     const { flashBytes, uicrEntries } = this.extractFlashAndUicr(memoryMap);
 
     const checksums = await this.getFlashChecksumsAsync();
-    let aligned = pageAlignBlocks(flashBytes, 0, this.pageSize);
-    const totalPages = aligned.length;
+    const allPages = pageAlignBlocks(flashBytes, 0, this.pageSize);
+    const totalPages = allPages.length;
     this.log("Total pages: " + totalPages);
-    aligned = onlyChanged(aligned, checksums, this.pageSize);
+    const aligned = onlyChanged(allPages, checksums, this.pageSize);
     this.log("Changed pages: " + aligned.length);
     let partial: boolean | undefined;
     if (aligned.length > totalPages / 2) {
@@ -245,12 +280,12 @@ export class PartialFlashing {
         // so we must reconnect before partial flash can use it.
         await this.device.adi.reinit();
         await this.device.cortexM.reset(true);
-        await this.partialFlashCoreAsync(aligned, updateProgress);
+        await this.partialFlashVerifiedAsync(allPages, aligned, updateProgress);
         partial = true;
       }
     } else {
       try {
-        await this.partialFlashCoreAsync(aligned, updateProgress);
+        await this.partialFlashVerifiedAsync(allPages, aligned, updateProgress);
         partial = true;
       } catch (e) {
         this.log(e);
@@ -264,6 +299,12 @@ export class PartialFlashing {
     // the hex stream so doesn't need this.
     if (partial && uicrEntries.length > 0) {
       partial = await this.ensureUicr(data, uicrEntries, updateProgress);
+    }
+
+    // Only now, with the pages verified and UICR ensured, report the exact
+    // 1 that callers take as "flash complete".
+    if (partial) {
+      updateProgress(ProgressStage.PartialFlashing, 1);
     }
 
     this.log("Flashing complete");
