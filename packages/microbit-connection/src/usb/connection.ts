@@ -435,12 +435,14 @@ class MicrobitUSBConnectionImpl
       numPages,
     );
     let wasPartial: boolean = false;
+    let flashSucceeded = false;
     try {
       if (partial) {
         wasPartial = await flashing.flashAsync(data, progress);
       } else {
         await flashing.fullFlashAsync(data, progress);
       }
+      flashSucceeded = true;
     } finally {
       progress(
         wasPartial ? ProgressStage.PartialFlashing : ProgressStage.FullFlashing,
@@ -452,14 +454,26 @@ class MicrobitUSBConnectionImpl
         this.pauseAfterFlash = false;
         await this.disconnect(false, ConnectionStatus.Paused);
       } else {
-        await this.device.adi.reinit();
-        // Start serial before resetting so we capture startup output.
-        // For full flash FLASH_CLOSE already reset the target, so its
-        // early output accumulates in DAPLink's 512-byte serial ring
-        // buffer until the first read here.
-        if (this.hasSerialEventListeners()) {
-          this.log("Reinstating serial after flash");
-          await this.startSerialInternal();
+        // The reset after a partial flash must run even when reinit or
+        // restarting serial throws: skipping it leaves a flashed board
+        // halted with a dark display while the flash reports success.
+        // Errors here are logged and, when the flash itself succeeded,
+        // rethrown, so callers can recover instead of declaring a program
+        // that never started done.
+        let postFlashError: Error | undefined;
+        try {
+          await this.device.adi.reinit();
+          // Start serial before resetting so we capture startup output.
+          // For full flash FLASH_CLOSE already reset the target, so its
+          // early output accumulates in DAPLink's 512-byte serial ring
+          // buffer until the first read here.
+          if (this.hasSerialEventListeners()) {
+            this.log("Reinstating serial after flash");
+            await this.startSerialInternal();
+          }
+        } catch (e) {
+          this.log("Post-flash reinit/serial failed: " + String(e));
+          postFlashError = e instanceof Error ? e : new Error(String(e));
         }
         if (wasPartial) {
           // Partial flash writes pages via SWD without resetting.
@@ -467,9 +481,16 @@ class MicrobitUSBConnectionImpl
           this.log("Resetting micro:bit to run new program");
           try {
             await this.device.cortexM.reset();
-          } catch {
-            // Allow errors on resetting, user can always manually reset if necessary.
+          } catch (e) {
+            this.log("Post-flash reset failed: " + String(e));
+            postFlashError =
+              postFlashError ?? (e instanceof Error ? e : new Error(String(e)));
           }
+        }
+        // Never mask an error of the flash itself with a cleanup error.
+        if (postFlashError && flashSucceeded) {
+          // eslint-disable-next-line no-unsafe-finally
+          throw postFlashError;
         }
       }
     }
