@@ -13,12 +13,21 @@ export class DeviceInformationService {
       serviceMeta.characteristics.modelNumber.id,
     );
     const modelNumber = new TextDecoder().decode(modelNumberBytes);
-    if (modelNumber.toLowerCase() === "BBC micro:bit".toLowerCase()) {
+    const lower = modelNumber.toLowerCase();
+    if (lower === "BBC micro:bit".toLowerCase()) {
       return "V1";
     }
-    if (modelNumber.toLowerCase().includes("BBC micro:bit v2".toLowerCase())) {
+    // Calliope: the Calliope mini reports "Calliope mini V2" / "V3" and the
+    // like; treat it, and other "v2" model numbers with suffixes, as V2.
+    if (lower.includes("calliope mini") || lower.includes("v2")) {
       return "V2";
     }
-    throw new Error(`Unexpected model number: ${modelNumber}`);
+    // Calliope: an unknown model number must not cost the connection. The
+    // board version only picks between the V1 and V2 capability sets, and V2
+    // is the safe default.
+    console.warn(
+      `[microbit-connection] Unrecognised model number "${modelNumber}", assuming V2`,
+    );
+    return "V2";
   }
 }
