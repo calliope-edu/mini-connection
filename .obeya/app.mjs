@@ -5,16 +5,14 @@
 //   node .obeya/app.mjs status   print the URL while it runs
 //   node .obeya/app.mjs stop     stop the one this workspace started (no-op if none)
 //
-// Used instead of `npm run dev`, whose `mkdir -p … && cp …` fails in cmd, the shell npm runs
-// scripts in on Windows. State lives in .obeya/run/ (gitignored): app.json ({ pid, port, url })
+// Used instead of `npm run dev`, which stays in the foreground and takes Vite's default port,
+// whoever else runs there. State lives in .obeya/run/ (gitignored): app.json ({ pid, port, url })
 // and app.log. Stopping goes by the recorded PID, never by name: other workspaces run their own.
 
 import { execFileSync, spawn } from "node:child_process";
 import {
-  cpSync,
   mkdirSync,
   openSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -104,11 +102,12 @@ const start = async () => {
     return;
   }
   mkdirSync(runDir, { recursive: true });
-  // What the app's `copy-hex` script does: the example programs its Flash tab offers.
-  const hexFiles = join(root, "hex-files");
-  for (const name of readdirSync(hexFiles).filter((f) => f.endsWith(".hex"))) {
-    cpSync(join(hexFiles, name), join(app, "public", "hex-files", name));
-  }
+  // The app's `copy-hex` script: the example programs its Flash tab offers.
+  execFileSync(
+    process.execPath,
+    [join(root, "scripts", "copy-hex-files.mjs")],
+    { cwd: app, stdio: "inherit" },
+  );
   const vite = join(
     dirname(
       createRequire(join(app, "package.json")).resolve("vite/package.json"),
